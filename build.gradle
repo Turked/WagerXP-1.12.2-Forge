@@ -1,0 +1,67 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+
+group = 'com.mechgaming.wagerxp'
+version = '1.0'
+archivesBaseName = 'WagerXP'
+sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+
+minecraft {
+    mappings channel: 'snapshot', version: '20171003-1.12'
+    runs {
+        client {
+            workingDirectory project.file('run/client')
+        }
+        server {
+            workingDirectory project.file('run/server')
+            args 'nogui'
+        }
+    }
+}
+
+def casinoJar = file(findProperty('casinoCraftJar') ?: '../CasinoCraft_1.12.2_v11.jar')
+if (!casinoJar.isFile()) {
+    throw new GradleException('Set -PcasinoCraftJar to the local CasinoCraft v11 JAR for Minecraft 1.12.2.')
+}
+repositories {
+    flatDir { dirs casinoJar.parentFile }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
+    implementation fg.deobf("local.casinocraft:${casinoJar.name[0..-5]}:v11")
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') {
+        expand version: project.version
+    }
+}
+
+jar {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest {
+        attributes 'Implementation-Title': 'WagerXP',
+                   'Implementation-Vendor': 'MechGaming',
+                   'Implementation-Version': project.version
+    }
+}
+
+jar.finalizedBy('reobfJar')

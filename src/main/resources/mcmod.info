@@ -1,0 +1,11 @@
+[
+  {
+    "modid": "wagerxp",
+    "name": "WagerXP",
+    "description": "Play Roulette, Slots, and optional Blackjack using raw experience points.",
+    "version": "${version}",
+    "mcversion": "1.12.2",
+    "authorList": ["MechGaming"],
+    "url": "https://github.com/Turked/WagerXP-1.12.2-Forge"
+  }
+]
