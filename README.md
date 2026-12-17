@@ -1,15 +1,23 @@
 # WagerXP
 
-WagerXP by MechGaming adds XP wagers to player-run tournaments and to Roulette, Slots, and Blackjack.
+WagerXP by MechGaming lets players wager Minecraft XP on player-run tournaments, Roulette, Slots, and Blackjack. Install WagerXP and [CasinoCraft v11](https://www.curseforge.com/minecraft/mc-mods/casinocraft/files/3162517) on the server and each client. Use Minecraft 1.12.2, Forge, and Java 8.
 
-Install WagerXP and [CasinoCraft v11](https://www.curseforge.com/minecraft/mc-mods/casinocraft/files/3162517) on the server and each client. Use Minecraft 1.12.2, Forge, and Java 8. Run `/wagerXP bracket create` to set up a tournament.
+## In-game commands
 
-To build from source with JDK 8, place `CasinoCraft_1.12.2_v11.jar` one directory above the checkout and run `./gradlew build` (or `gradlew.bat build` on Windows). The release JAR is `build/libs/WagerXP-1.0.jar`.
+Use these commands in chat. `/wagerxp` also works in place of `/wagerXP`.
+
+| Command | Who can use it | What it does |
+| --- | --- | --- |
+| `/wagerXP bracket create` | Any player | Opens the tournament setup screen. |
+| `/wagerXP bracket view [name]` | Any player | Opens the named tournament. Leave out the name to open the latest bracket. |
+| `/wagerXP bracket dummy` | Operators (level 2+) | Adds a virtual entrant for the current server session. |
+| `/wagerXP bracket claim <name>` | Operators (level 2+) | Claims a saved tournament that has no owner. |
+| `/wagerXP payout` | Operators (level 2+) | Toggles forced winning outcomes for the operator's new table rounds. Test rounds use real in-game XP. |
+
+## Build
+
+With JDK 8, place `CasinoCraft_1.12.2_v11.jar` one directory above the checkout and run `./gradlew build` (or `gradlew.bat build` on Windows). The release JAR is `build/libs/WagerXP-1.0.jar`.
 
 ## License
 
-Copyright © 2026 MechGaming. All rights reserved.
-
-This repository is source-available for viewing only. No permission is granted to copy, redistribute, modify, reupload, publish, or include this mod or its assets in modpacks or derivative projects without explicit written permission from MechGaming.
-
-This notice covers original WagerXP code and content owned by MechGaming. It does not override applicable law, GitHub's platform terms, or the separate licenses of third-party materials. You may not misrepresent authorship. Third-party audio notices are included in `src/main/resources/META-INF` and in the release JAR.
+Copyright © 2026 MechGaming. All rights reserved. See [License.md](License.md).
