@@ -19,6 +19,23 @@ import net.minecraftforge.event.ForgeEventFactory;
 final class Experience {
     private static final String CHECKPOINT = "WagerXPCheckpoint";
 
+    static final String RECEIPT = "WagerXPReceipt";
+
+    static long receipt(EntityPlayer player) {
+        return checkpoints(player).getLong(RECEIPT);
+    }
+
+    static boolean transfer(EntityPlayerMP player, long id, int delta) {
+        long old = receipt(player);
+        if (old >= id) return true;
+        long balance = (long) balance(player) + delta;
+        if (balance < 0) return false;
+        checkpoints(player).setLong(RECEIPT, id);
+        if (setAndSave(player, (int) Math.min(balance, Integer.MAX_VALUE))) return true;
+        checkpoints(player).setLong(RECEIPT, old);
+        return false;
+    }
+
     private Experience() {
     }
 
@@ -70,6 +87,21 @@ final class Experience {
     static int credit(int balance, int stake, int multiplier) {
         long prize = (long) stake * multiplier;
         return (int) Math.max(0, Math.min(prize, Integer.MAX_VALUE - (long) balance));
+    }
+
+    static int lastStake(EntityPlayer player, Game game) {
+        return Math.max(1, checkpoints(player).getInteger("wagerxp.stake." + game.configName));
+    }
+
+    static boolean commitStake(EntityPlayerMP player, Game game, int stake, int remaining) {
+        NBTTagCompound data = checkpoints(player);
+        String key = "wagerxp.stake." + game.configName;
+        int previous = data.getInteger(key);
+        data.setInteger(key, stake);
+        if (setAndSave(player, remaining)) return true;
+        if (previous == 0) data.removeTag(key);
+        else data.setInteger(key, previous);
+        return false;
     }
 
     static boolean setAndSave(EntityPlayerMP player, int points) {
@@ -136,10 +168,17 @@ final class Experience {
             long checkpoint = saved.getCompoundTag("ForgeData")
                     .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG).getLong(CHECKPOINT);
             if (checkpoint > checkpoints(player).getLong(CHECKPOINT)) {
+                NBTTagCompound persisted = saved.getCompoundTag("ForgeData").getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+                for (Game game : Game.values()) {
+                    String key = "wagerxp.stake." + game.configName;
+                    if (persisted.hasKey(key)) checkpoints(player).setInteger(key, persisted.getInteger(key));
+                }
                 player.experienceLevel = saved.getInteger("XpLevel");
                 player.experience = saved.getFloat("XpP");
                 player.experienceTotal = saved.getInteger("XpTotal");
                 checkpoints(player).setLong(CHECKPOINT, checkpoint);
+                checkpoints(player).setLong(RECEIPT, saved.getCompoundTag("ForgeData")
+                        .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG).getLong(RECEIPT));
                 sync(player);
             }
         } catch (IOException e) {

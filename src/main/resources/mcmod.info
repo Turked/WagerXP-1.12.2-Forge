@@ -2,7 +2,7 @@
   {
     "modid": "wagerxp",
     "name": "WagerXP",
-    "description": "Play Roulette, Slots, and optional Blackjack using raw experience points.",
+    "description": "Organize tournaments and wager raw XP on matches, Roulette, Slots, and Blackjack.",
     "version": "${version}",
     "mcversion": "1.12.2",
     "authorList": ["MechGaming"],

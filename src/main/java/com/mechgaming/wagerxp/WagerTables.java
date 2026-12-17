@@ -33,7 +33,19 @@ public final class WagerTables {
     private final SecureRandom random = new SecureRandom();
     private final Map<TileEntityBoard, Table> tables = new IdentityHashMap<>();
     private final Map<UUID, WagerRound.Seat> active = new HashMap<>();
+    private final Map<UUID, PayoutTest> tests = new HashMap<>();
     private int ticks;
+
+    void toggleTest(EntityPlayerMP player) {
+        if (!BracketCommand.admin(player)) return;
+        UUID id = player.getUniqueID();
+        boolean enable = tests.remove(id) == null;
+        if (enable) tests.put(id, new PayoutTest());
+        WagerXP.log.info("Payout testing {} for {} ({})", enable ? "enabled" : "disabled", player.getName(), id);
+        player.sendMessage(new net.minecraft.util.text.TextComponentString(enable
+                ? "Payout testing enabled for new rounds. One middle payline or one private Roulette bet."
+                : "Payout testing disabled for new rounds."));
+    }
 
     WagerTables(EnumSet<Game> whitelist) {
         this.whitelist = whitelist;
@@ -51,22 +63,28 @@ public final class WagerTables {
         }
         TileEntityBoard board = Game.clickedBoard(event.getWorld(), event.getPos());
         Game game = board == null ? null : Game.forBoard(board);
-        if (game == null || !enabled(game) || !board.isUsableByPlayer(event.getEntityPlayer())) {
-            return;
-        }
+        if (board == null || (!GamePolicy.restrict && !enabled(game))) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.getEntityPlayer();
         ItemStack key = board.getStackInSlot(0);
         boolean hasKey = !key.isEmpty() && key.getItem() == event.getItemStack().getItem();
-        boolean setup = hasKey || (key.isEmpty() && event.getEntityPlayer().isSneaking());
+        boolean setup = hasKey || (key.isEmpty() && (player.isSneaking() || !enabled(game)));
         BlockPos pos = board.getPos();
-        if (setup) {
-            event.getEntityPlayer().openGui(CasinoCraft.instance, game == Game.SLOTS ? 50 : 49,
+        event.setCanceled(true);
+        event.setCancellationResult(EnumActionResult.FAIL);
+        if (!board.isUsableByPlayer(player) || (!setup && !enabled(game))) return;
+        if (setup && !GamePolicy.restrict) {
+            player.openGui(CasinoCraft.instance, game == Game.SLOTS ? 50 : 49,
                     event.getWorld(), pos.getX(), pos.getY(), pos.getZ());
         } else {
-            event.getEntityPlayer().openGui(WagerXP.instance, game.guiId,
+            player.openGui(WagerXP.instance, setup ? SetupMenu.ID : game.guiId,
                     event.getWorld(), pos.getX(), pos.getY(), pos.getZ());
+            // Forge has now assigned the window ID and queued the open packet.
+            // Deliver the initial snapshot without waiting for the idle refresh.
+            if (player.openContainer instanceof WagerMenu) {
+                send(((WagerMenu) player.openContainer).table, true);
+            }
         }
         event.setCancellationResult(EnumActionResult.SUCCESS);
-        event.setCanceled(true);
     }
 
     WagerMenu open(Game game, TileEntityBoard board, EntityPlayerMP player) {
@@ -84,6 +102,8 @@ public final class WagerTables {
             tables.put(board, table);
         }
         WagerMenu menu = new WagerMenu(table, player, random.nextLong());
+        WagerRound.Seat previous = table.seat(player);
+        if (previous != null && previous.settled) menu.lastResult = previous;
         table.viewers.add(menu);
         return menu;
     }
@@ -93,7 +113,9 @@ public final class WagerTables {
         WagerRound round = table.round;
         WagerRound.Seat seat = table.seat(menu.owner);
         if (action == START) {
-            menu.error = start(menu, value);
+            menu.error = start(menu, value, 1, false);
+        } else if (action == REPLAY && menu.lastResult != null && menu.lastResult.settled) {
+            menu.error = start(menu, menu.lastResult.stake, value, true);
         } else if (round == null || seat == null || round.settled || seat.player != menu.owner) {
             menu.error = INVALID;
         } else {
@@ -103,29 +125,39 @@ public final class WagerTables {
         send(table, true);
     }
 
-    private int start(WagerMenu menu, int wager) {
+    private int start(WagerMenu menu, int wager, int lines, boolean replay) {
         Table table = menu.table;
         WagerRound round = table.round;
         UUID uuid = menu.owner.getUniqueID();
-        if (wager <= 0) {
+        if (wager <= 0 || lines < 1 || lines > (table.game == Game.SLOTS ? 5 : 1)) {
             return INVALID;
         }
         if (active.containsKey(uuid)) {
             return table.seat(menu.owner) == active.get(uuid) ? BUSY : OTHER_TABLE;
         }
-        if (!table.canStart()) {
+        if (tests.containsKey(uuid) && !BracketCommand.admin(menu.owner)) tests.remove(uuid);
+        PayoutTest test = tests.get(uuid);
+        if (test != null && table.game == Game.SLOTS) lines = 1;
+        if (!table.canStart() || (test != null && round != null && !round.settled)) {
             return BUSY;
         }
-        if (Experience.balance(menu.owner) < wager) {
+        if (Experience.balance(menu.owner) < (long) wager * lines) {
             return NO_XP;
         }
         if (round == null || round.settled) {
-            round = new WagerRound(table.game, table.board.tableID, random.nextLong());
+            round = PayoutTest.deal(table.game, table.board.tableID, random.nextLong(), test);
+            if (round == null) return INVALID;
         }
-        WagerRound.Seat seat = round.join(menu.owner, wager);
+        WagerRound.Seat seat = round.join(menu.owner, wager, lines);
         if (seat == null) {
             return SAVE_FAILED;
         }
+        if (replay && table.game == Game.SLOTS) round.act(seat, SPIN, 0);
+        if (replay && table.game == Game.ROULETTE) {
+            seat.selection = menu.lastResult.selection;
+            if (seat.selection >= 0 && seat.index == round.logic.activePlayer) round.act(seat, SELECT, seat.selection);
+        }
+        if (table.round != round) table.roundNumber++;
         table.round = round;
         menu.lastResult = null;
         active.put(uuid, seat);
@@ -152,6 +184,7 @@ public final class WagerTables {
             if (round != null && !round.settled) {
                 round.tick(table::playing);
                 settle(table);
+                if (round.settled) send(table, true);
             }
             if (table.viewers.isEmpty() && (round == null || round.settled)) {
                 iterator.remove();
@@ -182,6 +215,7 @@ public final class WagerTables {
 
     @SubscribeEvent
     public void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        tests.remove(event.player.getUniqueID());
         if (event.player instanceof EntityPlayerMP) {
             EntityPlayerMP player = (EntityPlayerMP) event.player;
             rememberPlayer(player);
@@ -205,6 +239,7 @@ public final class WagerTables {
         }
         tables.clear();
         active.clear();
+        tests.clear();
     }
 
     private void finish(Table table) {
@@ -251,6 +286,11 @@ public final class WagerTables {
             active.remove(seat.uuid, seat);
             seat.settled = true;
             seat.net = credited - seat.spent;
+            if (round.test != null && seat.spent > 0) {
+                WagerXP.log.info("FORCED payout {} for {} ({}) spent={} multiplier={} credited={}",
+                        round.game, player.getName(), seat.uuid, seat.spent, round.logic.reward[seat.index], credited);
+                if (round.game == Game.SLOTS) round.test.advance();
+            }
             for (WagerMenu viewer : table.viewers) {
                 if (viewer.owner.getUniqueID().equals(seat.uuid)) {
                     viewer.lastResult = seat;
@@ -278,6 +318,8 @@ public final class WagerTables {
             }
             if (snapshot == null) {
                 snapshot = round == null ? table.idleBoard : round.snapshot();
+                // Blackjack can be dealt and settled in a single snapshot, even on replay.
+                if (round != null) snapshot.setLong("wagerRound", table.roundNumber);
             }
             WagerNetwork.State state = new WagerNetwork.State();
             state.window = viewer.windowId;
@@ -296,7 +338,14 @@ public final class WagerTables {
             }
             state.error = viewer.error != OK ? viewer.error
                     : (seat == null && active.containsKey(viewer.owner.getUniqueID()) ? OTHER_TABLE : OK);
-            state.board = snapshot;
+            state.board = snapshot.copy();
+            state.board.setInteger("lastStake", Experience.lastStake(viewer.owner, table.game));
+            state.board.setBoolean("singleLine", seat != null && !seat.settled
+                    ? round.test != null : tests.containsKey(viewer.owner.getUniqueID()));
+            // Distinguish repeated rejected actions from periodic copies of the same error.
+            if (viewer.error != OK) {
+                state.board.setLong("rejected", viewer.sequence);
+            }
             CHANNEL.sendTo(state, viewer.owner);
         }
     }
@@ -307,6 +356,7 @@ public final class WagerTables {
         final NBTTagCompound idleBoard;
         final Set<WagerMenu> viewers = new HashSet<>();
         WagerRound round;
+        long roundNumber;
 
         Table(Game game, TileEntityBoard board) {
             this.game = game;

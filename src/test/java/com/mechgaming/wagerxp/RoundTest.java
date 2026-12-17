@@ -36,6 +36,19 @@ public class RoundTest {
     }
 
     @Test
+    public void zeroPaysThirtySixTimesTheWager() {
+        WagerRound round = new WagerRound(Game.ROULETTE, 2, 234L);
+        mod.casinocraft.logic.mino.LogicMinoRed roulette = (mod.casinocraft.logic.mino.LogicMinoRed) round.logic;
+        roulette.RANDOM.setSeed(234L);
+        roulette.grid[24][5] = 1;
+        roulette.turnstate = 3;
+        for (int tick = 0; tick < 300 && roulette.turnstate == 3; tick++) round.tick(seat -> true);
+        assertEquals(0, roulette.result);
+        assertEquals(36, roulette.reward[0]);
+        assertEquals(180, Experience.credit(100, 5, roulette.reward[0]));
+    }
+
+    @Test
     public void blackjackSnapshotsKeepTheDealerHoleCardPrivate() {
         int privateHands = 0;
         for (int seed = 0; seed < 50; seed++) {

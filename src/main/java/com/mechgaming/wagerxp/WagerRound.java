@@ -23,6 +23,8 @@ public final class WagerRound {
     final LogicBase logic;
     final List<Seat> seats = new ArrayList<>();
     boolean settled;
+    PayoutTest test;
+    private int spinTimer = -1;
     private int idle;
     private int reelTarget = -1;
 
@@ -35,15 +37,16 @@ public final class WagerRound {
     }
 
     boolean canJoin() {
-        return game == Game.ROULETTE && logic.turnstate == 2
+        return test == null && game == Game.ROULETTE && logic.turnstate == 2
                 && seats.size() < (logic.tableID == 1 ? 4 : 6);
     }
 
-    Seat join(EntityPlayerMP player, int stake) {
-        Seat seat = new Seat(seats.size(), player, stake);
-        if (game != Game.ROULETTE && !seat.charge()) {
+    Seat join(EntityPlayerMP player, int stake, int lines) {
+        Seat seat = new Seat(seats.size(), player, stake, game);
+        if (game != Game.ROULETTE && !seat.charge(lines)) {
             return null;
         }
+        for (int line = 1; line < lines; line++) logic.command(0);
         seats.add(seat);
         logic.currentPlayer[seat.index] = player.getName();
         return seat;
@@ -87,7 +90,9 @@ public final class WagerRound {
         }
         if (action == SELECT && position >= 0 && position < 25 * 7) {
             int timeout = logic.timeout;
-            logic.command(position);
+            // The two zero half-cells are a single painted betting target.
+            logic.command(position == 174 ? 149 : position);
+            if (logic.selector.X >= 0) seat.selection = logic.selector.X + 25 * logic.selector.Y;
             logic.timeout = timeout;
             return OK;
         }
@@ -110,7 +115,14 @@ public final class WagerRound {
         if (!seat.canCharge()) {
             return NO_XP;
         }
+        int planned = -1;
+        if (test != null) {
+            if (seat.spent != 0) return INVALID;
+            planned = PayoutTest.winningTimer(logic.tableID, x, y);
+            if (planned < 0) return INVALID;
+        }
         int timeout = logic.timeout;
+        seat.selection = x + y * 25;
         logic.command(-1);
         if (logic.grid[x][y] != seat.index + 1) {
             logic.timeout = timeout;
@@ -122,18 +134,23 @@ public final class WagerRound {
             logic.timeout = timeout;
             return SAVE_FAILED;
         }
+        spinTimer = planned;
         return OK;
     }
 
     private void advanceRoulette() {
         logic.selector.set(-1, -1);
         logic.command(-2);
+        if (logic.turnstate == 2 && logic.activePlayer < seats.size()) {
+            int position = seats.get(logic.activePlayer).selection;
+            if (position >= 0) logic.command(position);
+        }
         idle = 0;
     }
 
     private int slots(Seat seat, int action) {
         LogicSlotGame slots = (LogicSlotGame) logic;
-        if (action == PAYLINE && slots.turnstate == 2 && slots.multiplier < 5) {
+        if (test == null && action == PAYLINE && slots.turnstate == 2 && slots.multiplier < 5) {
             if (!seat.canCharge()) {
                 return NO_XP;
             }
@@ -162,7 +179,7 @@ public final class WagerRound {
         if (slots.turnstate == 2) {
             slots.command(1);
         } else {
-            reelTarget = slots.RANDOM.nextInt(9);
+            reelTarget = test == null ? slots.RANDOM.nextInt(9) : test.stop(slots);
         }
     }
 
@@ -225,7 +242,9 @@ public final class WagerRound {
                         return;
                     }
                 } else if (!roulette.spinning || roulette.timer == 0) {
+                    boolean starting = !roulette.spinning;
                     roulette.command(-2);
+                    if (starting && spinTimer > 0) roulette.timer = spinTimer;
                 }
                 break;
             case SLOTS:
@@ -273,6 +292,7 @@ public final class WagerRound {
     static final class Seat {
         final int index;
         final UUID uuid;
+        final Game game;
         final int stake;
         EntityPlayerMP player;
         long spent;
@@ -280,8 +300,10 @@ public final class WagerRound {
         boolean forfeit;
         boolean settled;
         int retryAt;
+        int selection = -1;
 
-        Seat(int index, EntityPlayerMP player, int stake) {
+        Seat(int index, EntityPlayerMP player, int stake, Game game) {
+            this.game = game;
             this.index = index;
             this.uuid = player.getUniqueID();
             this.player = player;
@@ -293,10 +315,16 @@ public final class WagerRound {
         }
 
         boolean charge() {
-            if (!Experience.setAndSave(player, Experience.balance(player) - stake)) {
+            return charge(1);
+        }
+
+        boolean charge(int lines) {
+            long cost = (long) stake * lines;
+            int balance = Experience.balance(player);
+            if (cost <= 0 || cost > balance || !Experience.commitStake(player, game, stake, balance - (int) cost)) {
                 return false;
             }
-            spent += stake;
+            spent += cost;
             return true;
         }
     }

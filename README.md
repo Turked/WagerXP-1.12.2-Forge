@@ -1,30 +1,15 @@
 # WagerXP
 
-Wager raw Minecraft experience points on Roulette, Slots, and optional Blackjack. Enter a wager at the table and see your available XP, committed stake, and net result in the game menu. Winnings go straight into the player's experience bar.
+WagerXP by MechGaming adds XP wagers to player-run tournaments and to Roulette, Slots, and Blackjack.
 
-## Install
+Install WagerXP and [CasinoCraft v11](https://www.curseforge.com/minecraft/mc-mods/casinocraft/files/3162517) on the server and each client. Use Minecraft 1.12.2, Forge, and Java 8. Run `/wagerXP bracket create` to set up a tournament.
 
-Use Minecraft 1.12.2, Java 8, and Forge. Install the required v11 game dependency and WagerXP on the server and each client. The release JAR contains WagerXP code and resources. [Required game dependency](https://www.curseforge.com/minecraft/mc-mods/casinocraft)
+To build from source with JDK 8, place `CasinoCraft_1.12.2_v11.jar` one directory above the checkout and run `./gradlew build` (or `gradlew.bat build` on Windows). The release JAR is `build/libs/WagerXP-1.0.jar`.
 
-## Play
+## License
 
-- Right-click a supported machine to play. Sneak-right-click an unlocked machine or use its configured key to open its setup menu.
-- Enter the XP cost per bet, payline, or base hand. In Roulette, use **Place wager** to commit the selected spot and **End turn** to pass to the next player.
-- Slots starts with one payline. Additional paylines each cost the base wager. Press **Spin**, then **Hold reel** for each reel. The server chooses the stop after each hold and uses the machine's original reels and pay table.
-- Blackjack's split and double actions each cost one additional base wager. The table's game rules determine the award.
+Copyright © 2026 MechGaming. All rights reserved.
 
-Server owners can edit the `server.enabledGames` list in `config/wagerxp.cfg` and restart. Defaults are `roulette` and `slots`. Add `blackjack` to enable it. An empty list disables XP play.
+This repository is source-available for viewing only. No permission is granted to copy, redistribute, modify, reupload, publish, or include this mod or its assets in modpacks or derivative projects without explicit written permission from MechGaming.
 
-The server completes paid rounds when players close the screen, disconnect, or the server shuts down normally. Inactivity passes Roulette turns, holds remaining slot reels, and stands on Blackjack hands. A death forfeits an unresolved wager. If the server stops abruptly, it keeps committed debits and completed credits from the player record and discards unfinished rounds. XP awards are capped by Minecraft 1.12.2's integer XP limit.
-
-## Build
-
-Use JDK 8. Place the unmodified `CasinoCraft_1.12.2_v11.jar` one directory above the project, or pass its path with `-PcasinoCraftJar=<path>`. The dependency is required for Forge development runs. The Gradle build remaps it for the development classpath.
-
-```powershell
-.\gradlew.bat build
-```
-
-The release is `build/libs/WagerXP-1.0.jar`. `runClient` and `runServer` use separate directories under `run/`.
-
-WagerXP by MechGaming. The required dependency and its assets are by Epidra and are installed separately.
+This notice covers original WagerXP code and content owned by MechGaming. It does not override applicable law, GitHub's platform terms, or the separate licenses of third-party materials. You may not misrepresent authorship. Third-party audio notices are included in `src/main/resources/META-INF` and in the release JAR.

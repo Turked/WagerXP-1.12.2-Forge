@@ -8,8 +8,6 @@ import mod.casinocraft.blocks.BlockCardTableBase;
 import mod.casinocraft.blocks.BlockCardTableWide;
 import mod.casinocraft.blocks.BlockSlotMachine;
 import mod.casinocraft.logic.LogicBase;
-import mod.casinocraft.logic.card.LogicCardBlack;
-import mod.casinocraft.logic.mino.LogicMinoRed;
 import mod.casinocraft.logic.other.LogicSlotGame;
 import mod.casinocraft.tileentities.TileEntityBoard;
 import net.minecraft.block.Block;
@@ -36,8 +34,10 @@ public enum Game {
     static EnumSet<Game> loadWhitelist(File file) {
         Configuration config = new Configuration(file);
         config.load();
-        String[] names = config.getStringList("enabledGames", "server", new String[]{"roulette", "slots"},
+        String[] names = config.getStringList("enabledGames", "server", new String[]{"roulette", "slots", "blackjack"},
                 "Games that use raw XP. Valid entries: roulette, slots, blackjack. Restart after editing.");
+        GamePolicy.restrict = config.getBoolean("disableUnsupportedGames", "server", true,
+                "Disable games outside enabledGames, including their recipes and inventory entries.");
         EnumSet<Game> games = EnumSet.noneOf(Game.class);
         for (String name : names) {
             String value = name.trim().toLowerCase(Locale.ROOT);
@@ -71,9 +71,9 @@ public enum Game {
 
     public LogicBase createLogic(int tableId) {
         switch (this) {
-            case ROULETTE: return new LogicMinoRed(tableId);
+            case ROULETTE: return new RouletteLogic(tableId);
             case SLOTS: return new LogicSlotGame(tableId);
-            case BLACKJACK: return new LogicCardBlack(tableId);
+            case BLACKJACK: return new BlackjackLogic(tableId);
             default: throw new AssertionError(this);
         }
     }

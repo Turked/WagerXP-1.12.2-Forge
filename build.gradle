@@ -20,6 +20,7 @@ minecraft {
     runs {
         client {
             workingDirectory project.file('run/client')
+            property 'org.lwjgl.librarypath', project.file("${buildDir}/natives").absolutePath
         }
         server {
             workingDirectory project.file('run/server')
@@ -41,6 +42,26 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
     implementation fg.deobf("local.casinocraft:${casinoJar.name[0..-5]}:v11")
     testImplementation 'junit:junit:4.13.2'
+}
+
+// The merge tool is used to prepare Forge, but its ASM 6 jars contain module
+// descriptors that Forge 1.12's mod scanner cannot read.
+configurations.runtimeClasspath.exclude group: 'net.minecraftforge', module: 'mergetool'
+
+def developmentMod = layout.buildDirectory.dir('development-mod')
+def stageDevelopmentMod = tasks.register('stageDevelopmentMod', Sync) {
+    from sourceSets.main.output
+    into developmentMod
+}
+
+tasks.withType(JavaExec).configureEach {
+    if (name in ['runClient', 'runServer']) {
+        dependsOn stageDevelopmentMod
+        doFirst {
+            // Forge 1.12 looks for resources alongside the development mod's classes.
+            classpath = files(developmentMod, classpath - sourceSets.main.output)
+        }
+    }
 }
 
 tasks.withType(JavaCompile) {
@@ -65,3 +86,35 @@ jar {
 }
 
 jar.finalizedBy('reobfJar')
+
+
+// Keep the two-client supervisor off the production and test classpaths.
+sourceSets { dev {} }
+
+tasks.register('runTwoClients', JavaExec) {
+    group = 'fg_runs'
+    description = 'Run two isolated development clients. Optionally auto-connect with -PlocalPort=25675.'
+    dependsOn stageDevelopmentMod, devClasses, 'extractNatives', 'downloadAssets', 'createSrgToMcp'
+    main = 'dev.TwoClients'
+    classpath = files(sourceSets.dev.output, developmentMod, sourceSets.main.runtimeClasspath - sourceSets.main.output)
+    environment 'assetDirectory', new File(gradle.gradleUserHomeDir, 'caches/forge_gradle/assets')
+    environment 'assetIndex', '1.12'
+    environment 'MCP_MAPPINGS', 'snapshot_20171003-1.12'
+    environment 'MCP_TO_SRG', file("$buildDir/createSrgToMcp/output.srg")
+    environment 'FORGE_GROUP', 'net.minecraftforge'
+    environment 'FORGE_VERSION', '14.23.5.2860'
+    environment 'MOD_CLASSES', developmentMod.get().asFile
+    environment 'nativesDirectory', file("$buildDir/natives")
+    environment 'mainClass', 'net.minecraft.launchwrapper.Launch'
+    environment 'tweakClass', 'net.minecraftforge.fml.common.launcher.FMLTweaker'
+    args 'launch', findProperty('localPort') ?: ''
+    doFirst {
+        ['one', 'two'].each { suffix ->
+            copy {
+                from 'run/client/mods'
+                include 'jei*.jar', 'BorderlessWindowed*.jar'
+                into "run/client-$suffix/mods"
+            }
+        }
+    }
+}

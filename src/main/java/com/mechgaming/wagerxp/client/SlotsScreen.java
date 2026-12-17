@@ -24,11 +24,26 @@ final class SlotsScreen extends GuiSlotGame implements WagerScreen {
 
     @Override
     public void initGui() {
+        int w = width, h = height;
         scale = controls.fit(width, height);
         width = Math.round(width / scale);
         height = Math.round(height / scale);
         super.initGui();
-        controls.init(fontRenderer, guiLeft, guiTop);
+        width = w;
+        height = h;
+        controls.init(fontRenderer);
+    }
+
+    // Report the rendered extent to inventory sidebars. The native container
+    // keeps 256 logical pixels even for a two-panel table.
+    @Override
+    public int getGuiLeft() {
+        return Math.round(guiLeft * scale);
+    }
+
+    @Override
+    public int getXSize() {
+        return Math.round(256 * scale);
     }
 
     @Override
@@ -38,25 +53,43 @@ final class SlotsScreen extends GuiSlotGame implements WagerScreen {
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1);
         try {
+            bet = controls.stake();
+            playerToken = logic().turnstate == 0 ? -1 : controls.available();
             super.drawScreen(x, y, partialTicks);
-            controls.draw(x, y);
         } finally {
             GlStateManager.popMatrix();
         }
     }
 
     @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
+    protected void drawGuiContainerBackgroundLayer(float partial, int mouseX, int mouseY) {
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+        super.drawGuiContainerBackgroundLayer(partial, mouseX, mouseY);
+        // The original cabinet includes two unused metal panels masked by alpha.
+        // Reveal them in place for the stake field and result.
+        mc.getTextureManager().bindTexture(mod.casinocraft.CasinoKeeper.TEXTURE_SLOTMACHINE);
+        GlStateManager.disableBlend();
+        GlStateManager.disableAlpha();
+        drawTexturedModalRect(guiLeft, guiTop, 0, 0, 256, 21);
+        drawTexturedModalRect(guiLeft, guiTop + 203, 0, 203, 123, 20);
+        GlStateManager.enableAlpha();
     }
 
     @Override
-    protected void drawGuiContainerBackgroundLayer3(float partialTicks, int mouseX, int mouseY) {
+    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
+        controls.draw();
     }
 
     @Override
     protected boolean isCurrentPlayer() {
-        // The wager controls draw the appropriate actions for each server-assigned seat.
-        return true;
+        return controls.activeSeat();
+    }
+
+    @Override
+    public void onGuiClosed() {
+        controls.close();
+        super.onGuiClosed();
     }
 
     @Override
@@ -71,7 +104,9 @@ final class SlotsScreen extends GuiSlotGame implements WagerScreen {
     }
 
     @Override
-    protected void mouseClicked(int x, int y, int button) {
-        controls.click(x, y, button);
+    protected void mouseClicked(int x, int y, int button) throws java.io.IOException {
+        x = controls.toBoard(x);
+        y = controls.toBoard(y);
+        if (!controls.consume(x - guiLeft, y - guiTop, button)) super.mouseClicked(x, y, button);
     }
 }

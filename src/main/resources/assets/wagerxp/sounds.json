@@ -1,0 +1,13 @@
+{
+  "deal": {"sounds": ["wagerxp:card-fan-1"]},
+  "place": {"sounds": ["wagerxp:card-place-2"]},
+  "reveal": {"sounds": ["wagerxp:card-slide-4"]},
+  "wager": {"sounds": ["wagerxp:chips-stack-2"]},
+  "reels": {"sounds": ["wagerxp:reels"]},
+  "stop": {"sounds": ["wagerxp:stop"]},
+  "wheel": {"sounds": ["wagerxp:wheel"]},
+  "roll": {"sounds": ["wagerxp:roll"]},
+  "bounce": {"sounds": ["wagerxp:bounce"]},
+  "land": {"sounds": ["wagerxp:land"]},
+  "jackpot": {"sounds": ["wagerxp:jackpot"]}
+}

@@ -29,16 +29,27 @@ public final class WagerXP {
         log = event.getModLog();
         tables = new WagerTables(Game.loadWhitelist(event.getSuggestedConfigurationFile()));
         WagerNetwork.register();
+        MinecraftForge.EVENT_BUS.register(new GamePolicy());
     }
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         NetworkRegistry.INSTANCE.registerGuiHandler(instance, new WagerGuiHandler());
         MinecraftForge.EVENT_BUS.register(tables);
+        GamePolicy.guardChannel();
+        proxy.registerClient();
+        MinecraftForge.EVENT_BUS.register(Brackets.INSTANCE);
+    }
+
+    @Mod.EventHandler
+    public void start(net.minecraftforge.fml.common.event.FMLServerStartingEvent event) {
+        Brackets.INSTANCE.start(event.getServer());
+        event.registerServerCommand(new BracketCommand());
     }
 
     @Mod.EventHandler
     public void stop(FMLServerStoppingEvent event) {
         tables.finishAll();
+        Brackets.INSTANCE.stop();
     }
 }

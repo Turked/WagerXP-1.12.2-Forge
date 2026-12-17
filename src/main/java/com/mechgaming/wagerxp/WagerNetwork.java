@@ -22,6 +22,7 @@ public final class WagerNetwork {
     public static final int STAND = 7;
     public static final int SPLIT = 8;
     public static final int DOUBLE = 9;
+    public static final int REPLAY = 10;
 
     static final int OK = 0;
     static final int INVALID = 1;
@@ -35,7 +36,28 @@ public final class WagerNetwork {
     private WagerNetwork() {
     }
 
+    static void panel(EntityPlayerMP player, NBTTagCompound tag) {
+        Panel panel = new Panel();
+        panel.data = tag;
+        CHANNEL.sendTo(panel, player);
+    }
+
+    public static final class Panel implements IMessage {
+        private NBTTagCompound data;
+        public void toBytes(ByteBuf buffer) { ByteBufUtils.writeTag(buffer, data); }
+        public void fromBytes(ByteBuf buffer) { data = ByteBufUtils.readTag(buffer); }
+    }
+
+    public static final class PanelHandler implements IMessageHandler<Panel, IMessage> {
+        public IMessage onMessage(Panel panel, MessageContext context) {
+            WagerXP.proxy.panel(panel.data);
+            return null;
+        }
+    }
+
     static void register() {
+        CHANNEL.registerMessage(PanelHandler.class, Panel.class, 2, Side.CLIENT);
+        CHANNEL.registerMessage(BracketPacket.Handler.class, BracketPacket.class, 3, Side.SERVER);
         CHANNEL.registerMessage(RequestHandler.class, Request.class, 0, Side.SERVER);
         CHANNEL.registerMessage(StateHandler.class, State.class, 1, Side.CLIENT);
     }
